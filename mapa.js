@@ -146,7 +146,7 @@
     cluster.clearLayers();
     cluster.addLayers(filtered.map(function (it) { return it.marker; }));
 
-    elCount.innerHTML = '<strong>' + fmt(filtered.length) + '</strong> puntos de venta';
+    elCount.textContent = '';
     elList.innerHTML = '';
     elList.scrollTop = 0;
     shown = 0;
