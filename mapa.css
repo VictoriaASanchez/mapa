@@ -34,6 +34,7 @@
 .pv-input:focus-visible { outline: 2px solid var(--pv-red); outline-offset: 2px; }
 .pv-count { margin: 0; padding: 12px 20px; border-top: 1px solid var(--pv-line); border-bottom: 1px solid var(--pv-line); color: var(--pv-red); font-size: 14px; font-weight: 500; }
 .pv-count strong { font-weight: 800; }
+.pv-count:empty { display: none; }
 
 .pv-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-color: var(--pv-line) transparent; }
 .pv-item { margin: 0; padding: 0; border-bottom: 1px solid var(--pv-line); }
