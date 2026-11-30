@@ -104,3 +104,10 @@
 }
 
 .pv-cluster span { font-size: 0; color: transparent; }
+
+.pv-cluster span {
+  background: #C55375;
+  border: 3px solid #DF9DB3;
+  box-shadow: 0 4px 14px rgba(128, 23, 41, .3);
+}
+.pv-pin svg { color: #801729; }
