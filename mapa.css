@@ -58,16 +58,16 @@
 .pv-map img { max-width: none !important; }
 
 .pv-pin { background: none; border: 0; }
-.pv-pin svg { width: 28px; height: 36px; color: var(--pv-brand); filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+.pv-pin svg { width: 28px; height: 36px; color: #801729; filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
 
 .pv-cluster { background: none; border: 0; }
 .pv-cluster span {
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; border-radius: 50%;
-  background: var(--pv-brand); color: var(--pv-bg);
-  border: 3px solid rgba(253, 240, 230, .35);
-  box-shadow: 0 0 0 2px var(--pv-brand), 0 4px 14px rgba(43, 20, 9, .35);
-  font-size: 14px; font-weight: 700;
+  background: #C55375;
+  border: 3px solid #DF9DB3;
+  box-shadow: 0 4px 14px rgba(128, 23, 41, .3);
+  font-size: 0; color: transparent;
 }
 
 /* Popup: contenedor (reglas reforzadas para que Webflow no las pise) */
@@ -102,12 +102,3 @@
   .pv-name { font-size: 14px; }
   .pv-prov { font-size: 13px; }
 }
-
-.pv-cluster span { font-size: 0; color: transparent; }
-
-.pv-cluster span {
-  background: #C55375;
-  border: 3px solid #DF9DB3;
-  box-shadow: 0 4px 14px rgba(128, 23, 41, .3);
-}
-.pv-pin svg { color: #801729; }
