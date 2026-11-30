@@ -102,3 +102,5 @@
   .pv-name { font-size: 14px; }
   .pv-prov { font-size: 13px; }
 }
+
+.pv-cluster span { font-size: 0; color: transparent; }
