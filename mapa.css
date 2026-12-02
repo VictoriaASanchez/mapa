@@ -1,6 +1,6 @@
 /* Mapa de puntos de venta: estilos. Todo está bajo .pv-app para no chocar con Webflow */
 .pv-app {
-  --pv-bg: #fdf0e6;
+  --pv-bg: #FFFFFF;
   --pv-line: #efd3c3;
   --pv-red: #be1335;
   --pv-dark: #5b0812;
@@ -58,13 +58,13 @@
 .pv-map img { max-width: none !important; }
 
 .pv-pin { background: none; border: 0; }
-.pv-pin svg { width: 28px; height: 36px; color: #801729; filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+.pv-pin svg { width: 28px; height: 36px; color: #cc1134; filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
 
 .pv-cluster { background: none; border: 0; }
 .pv-cluster span {
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; border-radius: 50%;
-  background: #C55375;
+  background: #cc1134;
   border: 3px solid #DF9DB3;
   box-shadow: 0 4px 14px rgba(128, 23, 41, .3);
   font-size: 0; color: transparent;
