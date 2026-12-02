@@ -54,7 +54,7 @@
 
   /* ---------- mapa ---------- */
   var map = L.map(elMap, { minZoom: 2, maxZoom: 19, worldCopyJump: true }).setView([-38, -63], 4);
-  var STYLE = CFG.style || 'https://tiles.openfreemap.org/styles/bright'; // OpenFreeMap Positron (sin API key)
+  var STYLE = CFG.style || 'https://tiles.openfreemap.org/styles/bright'; // OpenFreeMap Bright (sin API key)
   var OFM_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
   var vectorOk = false;
   try {
@@ -128,7 +128,7 @@
       var it = { pais: get(r, 'pais'), provincia: get(r, 'provincia'), nombre: get(r, 'nombre'), direccion: get(r, 'direccion'), lat: lat, lng: lng };
       it.key = norm([it.pais, it.provincia, it.nombre, it.direccion].join(' '));
       it.sort = norm(it.nombre);
-      it.marker = L.marker([lat, lng], { icon: pinIcon, title: it.nombre }).bindPopup(function () { return popupHtml(it); }, { maxWidth: 300, minWidth: 200 });
+      it.marker = L.marker([lat, lng], { icon: pinIcon, title: it.nombre }).bindPopup(function () { return popupHtml(it); }, { maxWidth: 340, minWidth: 280 });
       ITEMS.push(it);
     });
     if (skipped) console.warn('Mapa PV: ' + skipped + ' filas ignoradas (coordenadas o nombre inválidos).');
