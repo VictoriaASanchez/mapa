@@ -126,7 +126,7 @@
       var lat = num(get(r, 'lat')), lng = num(get(r, 'lng'));
       if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || !get(r, 'nombre')) { skipped++; return; }
       var it = { pais: get(r, 'pais'), provincia: get(r, 'provincia'), nombre: get(r, 'nombre'), direccion: get(r, 'direccion'), lat: lat, lng: lng };
-      it.key = norm([it.pais, it.provincia, it.nombre, it.direccion].join(' '));
+      it.key = norm([it.pais, it.provincia].join(' '));
       it.sort = norm(it.nombre);
       it.marker = L.marker([lat, lng], { icon: pinIcon, title: it.nombre }).bindPopup(function () { return popupHtml(it); }, { maxWidth: 340, minWidth: 280 });
       ITEMS.push(it);
