@@ -158,3 +158,8 @@
   .pv-app.is-collapsed .pv-side { display: none; }
   .pv-app.is-collapsed .pv-main { height: 80vh; }
 }
+
+/* nombre del país elegido en el botón */
+.pv-app .pv-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; text-align: left; }
+.pv-app .pv-select [hidden], .pv-app .pv-all[hidden] { display: none !important; }
+.pv-app .pv-all { display: none; }
