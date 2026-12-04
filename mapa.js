@@ -107,11 +107,17 @@
   /* ---------- países en cualquier idioma ---------- */
   // El nombre del país en la hoja puede estar en cualquier idioma ("Brasil", "Finland"...). Se lo convierte a su código ISO
   // y de ahí se obtiene el nombre en el idioma de la página y en muchos otros, para poder buscarlo escribiendo en cualquiera.
-  var ISO_EXTRA = { 'la reunion': 'RE', 'emiratos arabes': 'AE', 'polynesia': 'PF', 'usa': 'US', 'uk': 'GB' }; // nombres que no coinciden con el estándar
+  var ISO_EXTRA = { // nombres de uso común que no coinciden con el nombre estándar (sin tildes, en minúscula)
+    'la reunion': 'RE', 'emiratos arabes': 'AE', 'polinesia': 'PF', 'polynesia': 'PF', 'arabia saudita': 'SA', 'inglaterra': 'GB', 'escocia': 'GB', 'gales': 'GB',
+    'gran bretana': 'GB', 'eeuu': 'US', 'ee uu': 'US', 'usa': 'US', 'uk': 'GB', 'holanda': 'NL', 'republica checa': 'CZ', 'macedonia': 'MK', 'birmania': 'MM', 'corea': 'KR'
+  };
   var SEARCH_LANGS = ['es', 'en', 'pt', 'fr', 'de', 'it', 'nl', 'ru', 'zh', 'ja', 'ko', 'ar', 'tr', 'pl', 'sv', 'he', 'el', 'uk', 'hi', 'cs', 'da', 'fi', 'no', 'hu', 'ro', 'bg', 'id', 'th', 'vi'];
   var DN = {}, REV = null, ISO_CACHE = {};
 
-  function pageLang() { return String(CFG.lang || document.documentElement.lang || 'es').slice(0, 2).toLowerCase(); }
+  function weglotLang() { // idioma que está viendo la persona según Weglot (el atributo lang de la página no siempre cambia)
+    try { var l = window.Weglot && Weglot.getCurrentLang && Weglot.getCurrentLang(); return l ? String(l).slice(0, 2).toLowerCase() : ''; } catch (e) { return ''; }
+  }
+  function pageLang() { return String(CFG.lang || weglotLang() || document.documentElement.lang || 'es').slice(0, 2).toLowerCase(); }
   function regionName(code, lang) {
     var n = '';
     try {
@@ -138,12 +144,13 @@
     }
     return (ISO_CACHE[k] = code);
   }
-  function countryLabel(v) { // nombre que ve la persona, en el idioma de la página
-    var code = isoOf(v);
-    return (code && regionName(code, pageLang())) || v;
+  function countryLabel(raw, code) { // nombre que ve la persona, en el idioma de la página
+    return (code && regionName(code, pageLang())) || raw;
   }
-  function countryAliases(v) { // todos los nombres con los que se puede buscar ese país
-    var out = [norm(v)], code = isoOf(v);
+  function countryAliases(raws, code) { // todos los nombres con los que se puede buscar ese país
+    var out = raws.map(norm);
+    if (code) Object.keys(ISO_EXTRA).forEach(function (k) { if (ISO_EXTRA[k] === code && out.indexOf(k) < 0) out.push(k); });
+    if (code === 'GB') out.push('england', 'britain', 'great britain', 'scotland', 'wales');
     if (code) SEARCH_LANGS.concat([pageLang()]).forEach(function (l) {
       var n = norm(regionName(code, l));
       if (n && out.indexOf(n) < 0) out.push(n);
@@ -195,6 +202,8 @@
       if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || !get(r, 'nombre')) { skipped++; return; }
       var it = { pais: get(r, 'pais'), provincia: get(r, 'provincia'), nombre: get(r, 'nombre'), direccion: get(r, 'direccion'), lat: lat, lng: lng, d: null };
       it.sort = norm(it.nombre);
+      it.iso = isoOf(it.pais);
+      it.ck = it.iso || norm(it.pais); // clave del país: el código ISO, o el texto de la hoja si no se reconoce
       it.marker = L.marker([lat, lng], { icon: pinIcon, title: it.nombre }).bindPopup(function () { return popupHtml(it); }, { maxWidth: 340, minWidth: 280 });
       ITEMS.push(it);
     });
@@ -226,7 +235,7 @@
 
   /* ---------- filtro, listado y encuadre ---------- */
   function apply(fit) {
-    filtered = ITEMS.filter(function (it) { return !country || it.pais === country; });
+    filtered = ITEMS.filter(function (it) { return !country || it.ck === country; });
     if (userPos) filtered.sort(function (a, b) { return a.d - b.d; }); // los más cercanos primero
 
     if (markersFor !== country) { // los pines solo se vuelven a cargar si cambió el país
@@ -285,25 +294,34 @@
   });
 
   /* ---------- desplegable de países con buscador ---------- */
-  var T_ALL = 'Todos los países', T_PLACEHOLDER = elSelText.textContent;
+  var elSelVal = $('.pv-select-value'), elAll = $('.pv-all');
+  if (!elSelVal) { elSelVal = document.createElement('span'); elSelVal.className = 'pv-select-value'; elSelVal.setAttribute('data-wg-notranslate', 'true'); elSelVal.hidden = true; elSelText.parentNode.insertBefore(elSelVal, elSelText.nextSibling); }
+  if (!elAll) { elAll = document.createElement('span'); elAll.className = 'pv-all'; elAll.hidden = true; elAll.textContent = 'Todos los países'; elSelect.parentNode.appendChild(elAll); }
   var ddOpen = false, ddList = [], ddActive = -1;
 
   function buildCountries() {
-    var seen = {};
-    ITEMS.forEach(function (it) { if (it.pais) seen[it.pais] = 1; });
-    COUNTRIES = Object.keys(seen).map(function (v) { return { v: v, label: countryLabel(v), al: countryAliases(v) }; })
-      .sort(function (a, b) { return a.label.localeCompare(b.label, pageLang()); });
+    var g = {}, unknown = {};
+    ITEMS.forEach(function (it) {
+      if (!it.pais) return;
+      var c = g[it.ck] || (g[it.ck] = { v: it.ck, code: it.iso, raws: [] });
+      if (c.raws.indexOf(it.pais) < 0) c.raws.push(it.pais);
+      if (!it.iso) unknown[it.pais] = 1;
+    });
+    COUNTRIES = Object.keys(g).map(function (k) {
+      var c = g[k];
+      c.label = countryLabel(c.raws[0], c.code);
+      c.al = countryAliases(c.raws, c.code);
+      return c;
+    }).sort(function (a, b) { return a.label.localeCompare(b.label, pageLang()); });
+    var u = Object.keys(unknown);
+    if (u.length) console.warn('Mapa PV: países no reconocidos (se muestran tal cual están en la hoja y solo se buscan por ese nombre): ' + u.join(', '));
   }
   function renderSelect() {
-    if (country) {
-      elSelText.textContent = countryLabel(country);
-      elSelText.setAttribute('data-wg-notranslate', 'true'); // Weglot no lo vuelve a traducir
-      elSelect.classList.add('is-set');
-    } else {
-      elSelText.textContent = T_PLACEHOLDER;
-      elSelText.removeAttribute('data-wg-notranslate');
-      elSelect.classList.remove('is-set');
-    }
+    var c = country && COUNTRIES.filter(function (x) { return x.v === country; })[0];
+    elSelVal.textContent = c ? c.label : '';
+    elSelVal.hidden = !c;
+    elSelText.hidden = !!c;
+    elSelect.classList.toggle('is-set', !!c);
   }
   function renderOptions() {
     var q = norm(elQ.value), starts = [], has = [];
@@ -318,10 +336,10 @@
       c.al.forEach(function (a) { if (a.indexOf(q) === 0) s = true; else if (a.indexOf(q) > -1) h = true; });
       if (s) starts.push(c); else if (h) has.push(c);
     });
-    ddList = (q ? [] : [{ v: '', label: T_ALL }]).concat(starts, has);
+    ddList = (q ? [] : [{ v: '', label: elAll.textContent, all: true }]).concat(starts, has);
     elOpts.innerHTML = ddList.length ? ddList.map(function (c, i) {
       return '<li class="pv-option" role="option" id="pv-opt-' + i + '" data-i="' + i + '" aria-selected="' + (c.v === country) + '"' +
-        (c.v ? ' data-wg-notranslate="true"' : '') + '>' + esc(c.label) + '</li>';
+        (c.all ? '' : ' data-wg-notranslate="true"') + '>' + esc(c.label) + '</li>';
     }).join('') : '<li class="pv-option pv-option--empty" aria-disabled="true">No encontramos coincidencias</li>';
     highlight(q && ddList.length ? 0 : -1);
   }
@@ -379,26 +397,38 @@
   });
 
   /* ---------- ocultar / mostrar el panel lateral ---------- */
-  var T_HIDE = elToggle.getAttribute('aria-label') || 'Ocultar lista', T_SHOW = 'Mostrar lista';
+  var T_TOGGLE = { es: ['Ocultar lista', 'Mostrar lista'], en: ['Hide list', 'Show list'], pt: ['Ocultar lista', 'Mostrar lista'], fr: ['Masquer la liste', 'Afficher la liste'], de: ['Liste ausblenden', 'Liste anzeigen'], it: ['Nascondi elenco', 'Mostra elenco'] };
+  function toggleLabel() { var t = T_TOGGLE[pageLang()] || T_TOGGLE.en; return root.classList.contains('is-collapsed') ? t[1] : t[0]; }
   function setCollapsed(c) {
     closeDrop(false);
     root.classList.toggle('is-collapsed', c);
     elToggle.setAttribute('aria-expanded', c ? 'false' : 'true');
-    elToggle.setAttribute('aria-label', c ? T_SHOW : T_HIDE);
+    elToggle.setAttribute('aria-label', toggleLabel());
   }
   elToggle.addEventListener('click', function () { setCollapsed(!root.classList.contains('is-collapsed')); });
 
   /* ---------- si cambia el idioma de la página (Weglot) ---------- */
   var lastLang = pageLang();
-  if (window.MutationObserver) new MutationObserver(function () {
+  function onLang() {
     var l = pageLang();
     if (l === lastLang) return;
     lastLang = l;
+    elToggle.setAttribute('aria-label', toggleLabel());
     if (!ITEMS.length) return;
     buildCountries();
-    if (country) renderSelect();
+    renderSelect();
     if (ddOpen) renderOptions();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    if (userPos) apply(false); // las distancias se escriben según el idioma
+  }
+  function hookWeglot() {
+    try { Weglot.on('languageChanged', onLang); Weglot.on('initialized', onLang); } catch (e) { return false; }
+    onLang();
+    return true;
+  }
+  if (!(window.Weglot && hookWeglot())) { // Weglot puede cargar después de este script: se lo espera hasta 20 s
+    var tries = 0, iv = setInterval(function () { if ((window.Weglot && hookWeglot()) || ++tries > 50) clearInterval(iv); }, 400);
+  }
+  if (window.MutationObserver) new MutationObserver(onLang).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 
   locate();
   load();
