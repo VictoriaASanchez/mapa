@@ -96,8 +96,9 @@
 .pv-app .leaflet-container .leaflet-control-attribution { margin: 0 14px 8px 0; border-radius: 8px; }
 .pv-toggle {
   position: absolute; z-index: 800; left: 0; top: 50%; transform: translateY(-50%);
-  display: grid; place-items: center; width: 28px; height: 64px; margin: 0; padding: 0;
-  border: 1px solid var(--pv-line); border-left: 0; border-radius: 0 14px 14px 0;
+  display: flex; align-items: center; gap: 6px; width: auto; height: 40px; margin: 0; padding: 0 14px 0 10px;
+  font-family: 'Chivo', sans-serif; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap;
+  border: 1px solid var(--pv-line); border-left: 0; border-radius: 0 20px 20px 0;
   background: #fff; color: var(--pv-red); box-shadow: 0 4px 14px rgba(43, 20, 9, .18); cursor: pointer;
 }
 .pv-toggle:hover { background: var(--pv-hover); }
@@ -152,7 +153,7 @@
   .pv-drop { position: static; margin-top: 8px; box-shadow: none; }
   .pv-options { max-height: 220px; }
   /* el botón pasa al borde inferior del mapa y se oculta/muestra el listado de abajo */
-  .pv-toggle { left: 16px; top: auto; bottom: 0; transform: none; width: 64px; height: 28px; border: 1px solid var(--pv-line); border-bottom: 0; border-radius: 14px 14px 0 0; }
+  .pv-toggle { left: 16px; top: auto; bottom: 0; transform: none; width: auto; height: 34px; padding: 0 14px; border: 1px solid var(--pv-line); border-bottom: 0; border-radius: 14px 14px 0 0; }
   .pv-toggle svg { transform: rotate(-90deg); }
   .pv-app.is-collapsed .pv-toggle svg { transform: rotate(90deg); }
   .pv-app.is-collapsed .pv-side { display: none; }
@@ -163,3 +164,5 @@
 .pv-app .pv-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; text-align: left; }
 .pv-app .pv-select [hidden], .pv-app .pv-all[hidden] { display: none !important; }
 .pv-app .pv-all { display: none; }
+
+.pv-toggle-text { pointer-events: none; }
