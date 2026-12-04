@@ -23,10 +23,9 @@
   flex: none; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   width: 30%; min-width: 300px; max-width: 420px;
   border-right: 1px solid var(--pv-line);
-  transition: width .3s ease, min-width .3s ease, max-width .3s ease, visibility 0s;
 }
 .pv-side > * { min-width: 300px; } /* el contenido no se deforma mientras el panel se cierra */
-.pv-app.is-collapsed .pv-side { width: 0; min-width: 0; max-width: 0; border-right-width: 0; visibility: hidden; transition: width .3s ease, min-width .3s ease, max-width .3s ease, visibility 0s .3s; }
+.pv-app.is-collapsed .pv-side { width: 0; min-width: 0; max-width: 0; border-right-width: 0; visibility: hidden; }
 
 /* Desplegable de países */
 .pv-search { padding: 20px 20px 16px; }
