@@ -6,20 +6,25 @@
   var CSV_URL = CFG.csvUrl || '';
   var TILE_URL = CFG.tileUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   var TILE_ATTR = CFG.tileAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-  var PAGE = 50;
+  var PAGE = 50;   // locales que se cargan por tanda en la lista
+  var NEAR = 8;    // cuántos locales cercanos se encuadran al abrir con la ubicación del usuario
 
   var root = document.getElementById('pv-app');
   if (!root || !window.L) return;
-  var elInput = root.querySelector('.pv-input');
-  var elCount = root.querySelector('.pv-count');
-  var elList = root.querySelector('.pv-list');
-  var elMap = root.querySelector('.pv-map');
+  function $(s) { return root.querySelector(s); }
+  var elCount = $('.pv-count'), elList = $('.pv-list'), elMap = $('.pv-map'), elToggle = $('.pv-toggle');
+  var elSelect = $('.pv-select'), elSelText = $('.pv-select-text'), elDrop = $('.pv-drop'), elQ = $('.pv-q'), elOpts = $('.pv-options');
+  if (!elCount || !elList || !elMap || !elToggle || !elSelect || !elSelText || !elDrop || !elQ || !elOpts) {
+    console.error('Mapa PV: el HTML del Embed no está actualizado.');
+    if (elCount) elCount.textContent = 'Falta actualizar el HTML del mapa en Webflow.';
+    return;
+  }
 
   var PIN_SVG = '<svg viewBox="0 0 24 30" fill="currentColor" aria-hidden="true"><path d="M12 0C5.4 0 0 5.2 0 11.6 0 20 12 30 12 30s12-10 12-18.4C24 5.2 18.6 0 12 0zm0 16a4.4 4.4 0 1 1 0-8.8 4.4 4.4 0 0 1 0 8.8z"/></svg>';
 
   /* ---------- utilidades ---------- */
   function norm(s) {
-    return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -32,6 +37,11 @@
     return parseFloat(s.replace(',', '.'));
   }
   function fmt(n) { return n.toLocaleString('es-AR'); }
+  function kmBetween(a, b, c, d) { // distancia en km entre dos coordenadas
+    var p = Math.PI / 180, x = Math.sin((c - a) * p / 2), y = Math.sin((d - b) * p / 2);
+    var h = x * x + Math.cos(a * p) * Math.cos(c * p) * y * y;
+    return 12742 * Math.asin(Math.sqrt(h));
+  }
 
   function parseCSV(text) { // respeta comillas, comas y saltos de línea dentro de celdas
     var rows = [], row = [], f = '', q = false, i, c;
@@ -85,8 +95,66 @@
   });
   map.addLayer(cluster);
 
+  // el mapa se reacomoda solo cuando cambia su tamaño (al ocultar/mostrar el panel, girar el celular, etc.)
+  if (window.ResizeObserver) {
+    var rz = 0;
+    new ResizeObserver(function () {
+      cancelAnimationFrame(rz);
+      rz = requestAnimationFrame(function () { map.invalidateSize(); });
+    }).observe(elMap);
+  }
+
+  /* ---------- países en cualquier idioma ---------- */
+  // El nombre del país en la hoja puede estar en cualquier idioma ("Brasil", "Finland"...). Se lo convierte a su código ISO
+  // y de ahí se obtiene el nombre en el idioma de la página y en muchos otros, para poder buscarlo escribiendo en cualquiera.
+  var ISO_EXTRA = { 'la reunion': 'RE', 'emiratos arabes': 'AE', 'polynesia': 'PF', 'usa': 'US', 'uk': 'GB' }; // nombres que no coinciden con el estándar
+  var SEARCH_LANGS = ['es', 'en', 'pt', 'fr', 'de', 'it', 'nl', 'ru', 'zh', 'ja', 'ko', 'ar', 'tr', 'pl', 'sv', 'he', 'el', 'uk', 'hi', 'cs', 'da', 'fi', 'no', 'hu', 'ro', 'bg', 'id', 'th', 'vi'];
+  var DN = {}, REV = null, ISO_CACHE = {};
+
+  function pageLang() { return String(CFG.lang || document.documentElement.lang || 'es').slice(0, 2).toLowerCase(); }
+  function regionName(code, lang) {
+    var n = '';
+    try {
+      if (!(lang in DN)) DN[lang] = (window.Intl && Intl.DisplayNames) ? new Intl.DisplayNames([lang], { type: 'region' }) : null;
+      n = DN[lang] ? DN[lang].of(code) : '';
+    } catch (e) {}
+    return n && n !== code ? n : '';
+  }
+  function isoOf(v) {
+    var k = norm(v);
+    if (k in ISO_CACHE) return ISO_CACHE[k];
+    var code = ISO_EXTRA[k] || '';
+    if (!code && window.Intl && Intl.DisplayNames) {
+      if (!REV) { // tabla inversa nombre → código, en español e inglés (se arma una sola vez)
+        REV = {};
+        ['es', 'en'].forEach(function (l) {
+          for (var a = 65; a < 91; a++) for (var b = 65; b < 91; b++) {
+            var c = String.fromCharCode(a, b), n = norm(regionName(c, l));
+            if (n && !REV[n]) REV[n] = c;
+          }
+        });
+      }
+      code = REV[k] || '';
+    }
+    return (ISO_CACHE[k] = code);
+  }
+  function countryLabel(v) { // nombre que ve la persona, en el idioma de la página
+    var code = isoOf(v);
+    return (code && regionName(code, pageLang())) || v;
+  }
+  function countryAliases(v) { // todos los nombres con los que se puede buscar ese país
+    var out = [norm(v)], code = isoOf(v);
+    if (code) SEARCH_LANGS.concat([pageLang()]).forEach(function (l) {
+      var n = norm(regionName(code, l));
+      if (n && out.indexOf(n) < 0) out.push(n);
+    });
+    return out;
+  }
+
   /* ---------- datos ---------- */
   var ITEMS = [], filtered = [], shown = 0, activeLi = null;
+  var COUNTRIES = [], country = '', markersFor = null;
+  var userPos = null, userDot = null;
 
   function popupHtml(it) {
     var dir = 'https://www.google.com/maps/dir/?api=1&destination=' + it.lat + ',' + it.lng;
@@ -125,26 +193,47 @@
     rows.forEach(function (r) {
       var lat = num(get(r, 'lat')), lng = num(get(r, 'lng'));
       if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || !get(r, 'nombre')) { skipped++; return; }
-      var it = { pais: get(r, 'pais'), provincia: get(r, 'provincia'), nombre: get(r, 'nombre'), direccion: get(r, 'direccion'), lat: lat, lng: lng };
-      it.key = norm([it.pais, it.provincia].join(' '));
+      var it = { pais: get(r, 'pais'), provincia: get(r, 'provincia'), nombre: get(r, 'nombre'), direccion: get(r, 'direccion'), lat: lat, lng: lng, d: null };
       it.sort = norm(it.nombre);
       it.marker = L.marker([lat, lng], { icon: pinIcon, title: it.nombre }).bindPopup(function () { return popupHtml(it); }, { maxWidth: 340, minWidth: 280 });
       ITEMS.push(it);
     });
     if (skipped) console.warn('Mapa PV: ' + skipped + ' filas ignoradas (coordenadas o nombre inválidos).');
     ITEMS.sort(function (a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
+    buildCountries();
+    if (ddOpen) renderOptions();
+    distances();
     apply(true);
   }
 
-  /* ---------- filtro y listado ---------- */
-  function apply(fit) {
-    var terms = norm(elInput.value).split(/\s+/).filter(Boolean);
-    filtered = !terms.length ? ITEMS : ITEMS.filter(function (it) {
-      return terms.every(function (t) { return it.key.indexOf(t) > -1; });
-    });
+  /* ---------- geolocalización automática ---------- */
+  function distances() {
+    if (userPos) ITEMS.forEach(function (it) { it.d = kmBetween(userPos[0], userPos[1], it.lat, it.lng); });
+  }
+  function locate() {
+    if (CFG.geolocate === false || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(function (p) {
+      userPos = [p.coords.latitude, p.coords.longitude];
+      if (userDot) map.removeLayer(userDot);
+      userDot = L.circleMarker(userPos, { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, interactive: false }).addTo(map);
+      if (ITEMS.length) { distances(); apply(!country); } // si ya eligió un país, no le movemos el mapa
+    }, function () { /* sin permiso o sin señal: queda la vista general */ }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  }
+  function fmtKm(d) {
+    if (d < 1) return Math.max(10, Math.round(d * 100) * 10) + ' m';
+    return d.toLocaleString(pageLang(), { maximumFractionDigits: d < 10 ? 1 : 0 }) + ' km';
+  }
 
-    cluster.clearLayers();
-    cluster.addLayers(filtered.map(function (it) { return it.marker; }));
+  /* ---------- filtro, listado y encuadre ---------- */
+  function apply(fit) {
+    filtered = ITEMS.filter(function (it) { return !country || it.pais === country; });
+    if (userPos) filtered.sort(function (a, b) { return a.d - b.d; }); // los más cercanos primero
+
+    if (markersFor !== country) { // los pines solo se vuelven a cargar si cambió el país
+      markersFor = country;
+      cluster.clearLayers();
+      cluster.addLayers(filtered.map(function (it) { return it.marker; }));
+    }
 
     elCount.textContent = '';
     elList.innerHTML = '';
@@ -152,11 +241,20 @@
     shown = 0;
     activeLi = null;
     if (!filtered.length) {
-      elList.innerHTML = '<li class="pv-empty">No encontramos puntos de venta con esa búsqueda. Probá con otro país, provincia o nombre.</li>';
+      elList.innerHTML = '<li class="pv-empty">No encontramos puntos de venta para este país.</li>';
       return;
     }
     more();
-    if (fit) map.fitBounds(L.latLngBounds(filtered.map(function (it) { return [it.lat, it.lng]; })), { padding: [40, 40], maxZoom: 15 });
+    if (fit) fitView();
+  }
+
+  function fitView() {
+    if (!filtered.length) return;
+    var near = !country && userPos; // sin país elegido y con ubicación: se muestra lo más cercano
+    var pts = near ? filtered.slice(0, NEAR) : filtered;
+    var b = L.latLngBounds(pts.map(function (it) { return [it.lat, it.lng]; }));
+    if (near) b.extend(userPos);
+    map.fitBounds(b, { padding: [40, 40], maxZoom: 15 });
   }
 
   function more() {
@@ -169,7 +267,8 @@
     var li = document.createElement('li');
     li.className = 'pv-item';
     li.innerHTML = '<button type="button">' + PIN_SVG + '<span class="pv-text"><span class="pv-head"><span class="pv-name">' + esc(it.nombre) + '</span>' +
-      (it.provincia ? '<span class="pv-prov">' + esc(it.provincia) + '</span>' : '') + '</span><span class="pv-addr">' + esc(it.direccion) + '</span></span></button>';
+      (it.provincia ? '<span class="pv-prov">' + esc(it.provincia) + '</span>' : '') + '</span><span class="pv-addr">' + esc(it.direccion) + '</span>' +
+      (it.d != null ? '<span class="pv-dist" data-wg-notranslate="true">' + fmtKm(it.d) + '</span>' : '') + '</span></button>';
     li.firstChild.addEventListener('click', function () {
       if (activeLi) activeLi.classList.remove('is-active');
       li.classList.add('is-active');
@@ -185,11 +284,122 @@
     if (shown < filtered.length && elList.scrollTop + elList.clientHeight > elList.scrollHeight - 200) more();
   });
 
-    var timer;
-  elInput.addEventListener('input', function () {
-    clearTimeout(timer);
-    timer = setTimeout(function () { apply(true); }, 250);
+  /* ---------- desplegable de países con buscador ---------- */
+  var T_ALL = 'Todos los países', T_PLACEHOLDER = elSelText.textContent;
+  var ddOpen = false, ddList = [], ddActive = -1;
+
+  function buildCountries() {
+    var seen = {};
+    ITEMS.forEach(function (it) { if (it.pais) seen[it.pais] = 1; });
+    COUNTRIES = Object.keys(seen).map(function (v) { return { v: v, label: countryLabel(v), al: countryAliases(v) }; })
+      .sort(function (a, b) { return a.label.localeCompare(b.label, pageLang()); });
+  }
+  function renderSelect() {
+    if (country) {
+      elSelText.textContent = countryLabel(country);
+      elSelText.setAttribute('data-wg-notranslate', 'true'); // Weglot no lo vuelve a traducir
+      elSelect.classList.add('is-set');
+    } else {
+      elSelText.textContent = T_PLACEHOLDER;
+      elSelText.removeAttribute('data-wg-notranslate');
+      elSelect.classList.remove('is-set');
+    }
+  }
+  function renderOptions() {
+    var q = norm(elQ.value), starts = [], has = [];
+    if (!COUNTRIES.length) {
+      ddList = [];
+      elOpts.innerHTML = '<li class="pv-option pv-option--empty" aria-disabled="true">Cargando países…</li>';
+      return highlight(-1);
+    }
+    COUNTRIES.forEach(function (c) {
+      if (!q) { starts.push(c); return; }
+      var s = false, h = false;
+      c.al.forEach(function (a) { if (a.indexOf(q) === 0) s = true; else if (a.indexOf(q) > -1) h = true; });
+      if (s) starts.push(c); else if (h) has.push(c);
+    });
+    ddList = (q ? [] : [{ v: '', label: T_ALL }]).concat(starts, has);
+    elOpts.innerHTML = ddList.length ? ddList.map(function (c, i) {
+      return '<li class="pv-option" role="option" id="pv-opt-' + i + '" data-i="' + i + '" aria-selected="' + (c.v === country) + '"' +
+        (c.v ? ' data-wg-notranslate="true"' : '') + '>' + esc(c.label) + '</li>';
+    }).join('') : '<li class="pv-option pv-option--empty" aria-disabled="true">No encontramos coincidencias</li>';
+    highlight(q && ddList.length ? 0 : -1);
+  }
+  function highlight(i) {
+    ddActive = i;
+    [].forEach.call(elOpts.children, function (li, n) { li.classList.toggle('is-active', n === i); });
+    if (i > -1 && elOpts.children[i]) {
+      elQ.setAttribute('aria-activedescendant', 'pv-opt-' + i);
+      elOpts.children[i].scrollIntoView({ block: 'nearest' });
+    } else elQ.removeAttribute('aria-activedescendant');
+  }
+  function openDrop() {
+    if (ddOpen) return;
+    ddOpen = true;
+    elDrop.hidden = false;
+    elSelect.setAttribute('aria-expanded', 'true');
+    elQ.value = '';
+    renderOptions();
+    if (!window.matchMedia('(pointer: coarse)').matches) elQ.focus(); // en celular no se abre el teclado solo
+  }
+  function closeDrop(focusBtn) {
+    if (!ddOpen) return;
+    ddOpen = false;
+    elDrop.hidden = true;
+    elSelect.setAttribute('aria-expanded', 'false');
+    if (focusBtn) elSelect.focus();
+  }
+  function pick(i) {
+    var c = ddList[i];
+    if (!c) return;
+    country = c.v;
+    renderSelect();
+    closeDrop(true);
+    apply(true);
+  }
+
+  elSelect.addEventListener('click', function () { if (ddOpen) closeDrop(false); else openDrop(); });
+  elQ.addEventListener('input', renderOptions);
+  elQ.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); highlight(Math.min(ddActive + 1, ddList.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(Math.max(ddActive - 1, 0)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (ddActive > -1) pick(ddActive); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeDrop(true); }
+  });
+  elOpts.addEventListener('mousedown', function (e) { e.preventDefault(); }); // el campo no pierde el foco antes de elegir
+  elOpts.addEventListener('click', function (e) {
+    var li = e.target.closest('.pv-option');
+    if (li && li.hasAttribute('data-i')) pick(+li.getAttribute('data-i'));
+  });
+  elSelect.parentNode.addEventListener('focusout', function (e) { // al salir con Tab se cierra
+    if (ddOpen && e.relatedTarget && !this.contains(e.relatedTarget)) closeDrop(false);
+  });
+  document.addEventListener('click', function (e) { // clic afuera
+    if (ddOpen && !elSelect.parentNode.contains(e.target)) closeDrop(false);
   });
 
+  /* ---------- ocultar / mostrar el panel lateral ---------- */
+  var T_HIDE = elToggle.getAttribute('aria-label') || 'Ocultar lista', T_SHOW = 'Mostrar lista';
+  function setCollapsed(c) {
+    closeDrop(false);
+    root.classList.toggle('is-collapsed', c);
+    elToggle.setAttribute('aria-expanded', c ? 'false' : 'true');
+    elToggle.setAttribute('aria-label', c ? T_SHOW : T_HIDE);
+  }
+  elToggle.addEventListener('click', function () { setCollapsed(!root.classList.contains('is-collapsed')); });
+
+  /* ---------- si cambia el idioma de la página (Weglot) ---------- */
+  var lastLang = pageLang();
+  if (window.MutationObserver) new MutationObserver(function () {
+    var l = pageLang();
+    if (l === lastLang) return;
+    lastLang = l;
+    if (!ITEMS.length) return;
+    buildCountries();
+    if (country) renderSelect();
+    if (ddOpen) renderOptions();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+
+  locate();
   load();
 })();
