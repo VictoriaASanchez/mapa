@@ -397,13 +397,16 @@
   });
 
   /* ---------- ocultar / mostrar el panel lateral ---------- */
-  var T_TOGGLE = { es: ['Ocultar lista', 'Mostrar lista'], en: ['Hide list', 'Show list'], pt: ['Ocultar lista', 'Mostrar lista'], fr: ['Masquer la liste', 'Afficher la liste'], de: ['Liste ausblenden', 'Liste anzeigen'], it: ['Nascondi elenco', 'Mostra elenco'] };
+  var T_TOGGLE = { es: ['Ocultar lista', 'Ver lista'], en: ['Hide list', 'Show list'], pt: ['Ocultar lista', 'Ver lista'], fr: ['Masquer la liste', 'Afficher la liste'], de: ['Liste ausblenden', 'Liste anzeigen'], it: ['Nascondi elenco', 'Mostra elenco'] };
+  var elToggleText = document.createElement('span'); elToggleText.className = 'pv-toggle-text'; elToggleText.setAttribute('data-wg-notranslate', 'true'); elToggle.appendChild(elToggleText);
   function toggleLabel() { var t = T_TOGGLE[pageLang()] || T_TOGGLE.en; return root.classList.contains('is-collapsed') ? t[1] : t[0]; }
+  elToggleText.textContent = toggleLabel();
   function setCollapsed(c) {
     closeDrop(false);
     root.classList.toggle('is-collapsed', c);
     elToggle.setAttribute('aria-expanded', c ? 'false' : 'true');
     elToggle.setAttribute('aria-label', toggleLabel());
+    elToggleText.textContent = toggleLabel();
   }
   elToggle.addEventListener('click', function () { setCollapsed(!root.classList.contains('is-collapsed')); });
 
@@ -414,6 +417,7 @@
     if (l === lastLang) return;
     lastLang = l;
     elToggle.setAttribute('aria-label', toggleLabel());
+    elToggleText.textContent = toggleLabel();
     if (!ITEMS.length) return;
     buildCountries();
     renderSelect();
